@@ -1,0 +1,129 @@
+<Window x:Class="ZapretDesktop.QuantumWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Quantum" Icon="Assets/Quantum.ico"
+        Width="1050" Height="720" MinWidth="660" MinHeight="480" WindowStartupLocation="CenterScreen"
+        Background="#07100C" Foreground="#DAE8D9" FontFamily="Consolas" FontSize="14"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Accent" Color="#A8D98A"/>
+        <SolidColorBrush x:Key="Muted" Color="#9CB4A2"/>
+        <SolidColorBrush x:Key="Text" Color="#DCEADC"/>
+        <SolidColorBrush x:Key="Warning" Color="#E9C587"/>
+        <SolidColorBrush x:Key="Line" Color="#34523F"/>
+        <Style x:Key="ConsoleButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Text}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" SnapsToDevicePixels="True">
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Opacity" Value=".75"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PromptButton" TargetType="Button" BasedOn="{StaticResource ConsoleButton}">
+            <Setter Property="Background" Value="#21392A"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True"
+                               Orientation="{TemplateBinding Orientation}" Focusable="False">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False">
+                                    <RepeatButton.Template><ControlTemplate><Border Background="#101E15"/></ControlTemplate></RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template><ControlTemplate><Border Background="#587864" Margin="2,0"/></ControlTemplate></Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False">
+                                    <RepeatButton.Template><ControlTemplate><Border Background="#101E15"/></ControlTemplate></RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Grid ClipToBounds="True">
+        <Grid.Background>
+            <ImageBrush ImageSource="Assets/QuantumBackground.png" Stretch="UniformToFill" AlignmentX="Right"/>
+        </Grid.Background>
+        <Border>
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#F008110C" Offset="0"/>
+                    <GradientStop Color="#DD09130D" Offset=".45"/>
+                    <GradientStop Color="#5807100B" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
+        </Border>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="40"/>
+            </Grid.RowDefinitions>
+            <Border x:Name="ConsolePane" Background="#E50C1811" BorderBrush="{StaticResource Line}" BorderThickness="1"
+                    Width="610"
+                    HorizontalAlignment="Left" Margin="28,24,28,21">
+                <Grid x:Name="WorkArea" MinWidth="450">
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="20,16,20,12">
+                        <StackPanel x:Name="Rows" KeyboardNavigation.TabNavigation="Continue"/>
+                    </ScrollViewer>
+                    <Border x:Name="PromptPanel" Grid.Row="1" Visibility="Collapsed" Background="#101F16"
+                            BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16">
+                        <StackPanel>
+                            <TextBlock x:Name="PromptLabel" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <DockPanel>
+                                <Button Content="Ввести" x:Name="SubmitPrompt" DockPanel.Dock="Right"
+                                        Style="{StaticResource PromptButton}" Margin="8,0,0,0"/>
+                                <TextBox x:Name="PromptEntry" Background="#09130D" Foreground="{StaticResource Text}"
+                                         CaretBrush="{StaticResource Accent}" SelectionBrush="#4B6D48" BorderBrush="{StaticResource Line}"
+                                         VerticalContentAlignment="Center" Padding="10,4" MinHeight="34" MaxLength="65536"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+            <Border Grid.Row="1" Background="#ED0B1510" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="24,0">
+                <DockPanel>
+                    <Button Name="BackButton" Content="‹ Назад" DockPanel.Dock="Right" Style="{StaticResource ConsoleButton}"
+                            Padding="8,4" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="Footer" Text="↑ ↓ Выбор     Enter Открыть     Esc Назад" Foreground="{StaticResource Muted}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

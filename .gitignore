@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/publish/
+**/.quantum-update/
+*.exe
+*.dll
+*.pdb
+*.log
+*.tmp
+.env
