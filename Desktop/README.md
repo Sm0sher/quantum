@@ -17,8 +17,7 @@ Quantum проверяет два источника стабильных рел
 Сборка portable-версии для Windows x64 требует .NET SDK и Python 3.14.
 
 ```powershell
-& ./Desktop/Build-TelegramCore.ps1
-dotnet publish Desktop/ZapretDesktop.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+& ./Desktop/Build-QuantumRelease.ps1
 ```
 
-Для выпуска новой версии обновите `Version` в проекте, запустите сборку и создайте стабильный GitHub Release с тегом `vX.Y.Z`, совпадающим с версией файла. Релиз должен содержать `Quantum.exe` и лицензию `TG-WS-PROXY-LICENSE.txt`. Архив поставки Flowseal и пользовательские данные хранятся отдельно от этого репозитория.
+Для выпуска новой версии обновите `Version` в проекте, запустите сборку и создайте стабильный GitHub Release с тегом `vX.Y.Z`, совпадающим с версией файла. Прикрепите `Quantum.exe`, сгенерированный `quantum-update.json` и лицензию `TG-WS-PROXY-LICENSE.txt`. Архив поставки Flowseal и пользовательские данные хранятся отдельно от этого репозитория.

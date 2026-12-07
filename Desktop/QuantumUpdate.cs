@@ -17,6 +17,7 @@ internal sealed class QuantumUpdate
     internal const string ReleasePage = "https://github.com/" + Repository + "/releases";
     internal static readonly Version Installed = new(typeof(QuantumUpdate).Assembly.GetName().Version!.ToString(3));
     private const string AssetName = "Quantum.exe";
+    private const string ManifestName = "quantum-update.json";
     private const int MaxDownload = 512 * 1024 * 1024;
     private static readonly string StatusPath = Path.Combine(Engine.Data, "quantum-update-status.txt");
     private readonly string target;
@@ -33,33 +34,25 @@ internal sealed class QuantumUpdate
     internal static async Task<Release?> Latest()
     {
         using var client = Client(TimeSpan.FromSeconds(20));
-        using var response = await client.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest");
+        using var response = await client.GetAsync($"{ReleasePage}/latest/download/{ManifestName}");
         if (response.StatusCode == HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        return ParseLatest(document.RootElement, Installed);
+        return ParseManifest(document.RootElement, Installed);
     }
 
-    internal static Release? ParseLatest(JsonElement data, Version installed)
+    internal static Release? ParseManifest(JsonElement data, Version installed)
     {
-        var tag = data.GetProperty("tag_name").GetString() ?? "";
-        if (data.GetProperty("draft").GetBoolean() || data.GetProperty("prerelease").GetBoolean()) return null;
-        if (!tag.StartsWith('v') || !Version.TryParse(tag[1..], out var version) || version.Build < 0 ||
-            version.Revision >= 0 || !string.Equals(tag, $"v{version}", StringComparison.Ordinal))
-            throw new InvalidDataException("Тег релиза Quantum должен иметь формат v1.2.3.");
+        var value = data.GetProperty("version").GetString();
+        if (!Version.TryParse(value, out var version) || version.Build < 0 ||
+            version.Revision >= 0 || !string.Equals(value, version.ToString(), StringComparison.Ordinal))
+            throw new InvalidDataException("Версия Quantum должна иметь формат 1.2.3.");
         if (version <= installed) return null;
-
-        foreach (var asset in data.GetProperty("assets").EnumerateArray())
-        {
-            if (asset.GetProperty("name").GetString() != AssetName) continue;
-            var url = asset.GetProperty("browser_download_url").GetString();
-            var digest = asset.GetProperty("digest").GetString() ?? "";
-            var size = asset.GetProperty("size").GetInt64();
-            if (url == $"{ReleasePage}/download/{tag}/{AssetName}" && size is > 0 and <= MaxDownload &&
-                Regex.IsMatch(digest, "\\Asha256:[0-9a-fA-F]{64}\\z"))
-                return new Release(version, new Uri(url), digest[7..], size);
-        }
-        throw new InvalidDataException("В релизе Quantum нет файла Quantum.exe с контрольной суммой SHA-256.");
+        var digest = data.GetProperty("sha256").GetString() ?? "";
+        var size = data.GetProperty("size").GetInt64();
+        if (size is <= 0 or > MaxDownload || !Regex.IsMatch(digest, "\\A[0-9a-fA-F]{64}\\z"))
+            throw new InvalidDataException("Неверный размер или SHA-256 Quantum.exe в файле релиза.");
+        return new Release(version, new Uri($"{ReleasePage}/download/v{version}/{AssetName}"), digest, size);
     }
 
     internal static async Task Start(Release release, bool hidden)
