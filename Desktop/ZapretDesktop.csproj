@@ -6,7 +6,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <AssemblyName>Quantum</AssemblyName>
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <AssemblyTitle>Quantum</AssemblyTitle>
     <Product>Quantum</Product>
     <ApplicationIcon>Assets\Quantum.ico</ApplicationIcon>

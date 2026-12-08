@@ -53,20 +53,37 @@ internal static class Program
                 catch (Exception ex)
                 {
                     if (!window.IsClosing)
-                        _ = window.Dispatcher.BeginInvoke(() => MessageBox.Show(window, ex.Message, "Quantum",
-                            MessageBoxButton.OK, MessageBoxImage.Error));
+                        _ = window.Dispatcher.BeginInvoke(() =>
+                        {
+                            MessageBox.Show(window, ReportStartupFailure(ex), "Quantum", MessageBoxButton.OK, MessageBoxImage.Error);
+                            window.ExitApplication();
+                        });
+                    return;
                 }
-                finally
-                {
-                    if (!window.IsClosing) _ = window.Dispatcher.BeginInvoke(window.ExitApplication);
-                }
+                if (!window.IsClosing) _ = window.Dispatcher.BeginInvoke(window.ExitApplication);
             });
             return app.Run(window);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, "Quantum", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(ReportStartupFailure(ex), "Quantum", MessageBoxButton.OK, MessageBoxImage.Error);
             return 1;
+        }
+    }
+
+    private static string ReportStartupFailure(Exception error)
+    {
+        var path = Path.Combine(Engine.Data, "startup.log");
+        try
+        {
+            Engine.Write(path, $"{DateTimeOffset.Now:O} · Quantum {QuantumUpdate.Installed}\n" +
+                $"Windows {Environment.OSVersion.Version} · {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}\n" +
+                $"{error.GetType().Name}: {error.Message}\n");
+            return error.Message + "\n\nЖурнал запуска: " + path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return error.Message;
         }
     }
 

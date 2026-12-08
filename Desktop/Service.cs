@@ -15,6 +15,15 @@ namespace ZapretDesktop;
 
 internal static partial class Engine
 {
+    internal static async Task InitializeProfileLists(string root)
+    {
+        var result = await Run("cmd.exe", ["/d", "/c", "call service.bat load_user_lists"], root);
+        var missing = Lists.Where(name => name.EndsWith("-user.txt", StringComparison.OrdinalIgnoreCase) &&
+            !File.Exists(Path.Combine(root, "lists", name))).ToArray();
+        if (missing.Length != 0)
+            throw new IOException("Не удалось создать списки профиля: " + string.Join(", ", missing) + "\n" + result.Output.Trim());
+    }
+
     internal static async Task<string> ProfileArgs(string root, string profile)
     {
         if (!Profiles(root).Contains(profile, StringComparer.OrdinalIgnoreCase))
@@ -190,6 +199,8 @@ internal static partial class Engine
             }
             finally { foreach (var worker in workers) worker.Dispose(); }
 
+            await InitializeProfileLists(root);
+
             async Task StartProfile(string name)
             {
                 var image = $"\"{binary}\" --chdir {await ProfileArgs(root, name)}";
@@ -225,6 +236,9 @@ internal static partial class Engine
                     try
                     {
                         await StartProfile(candidate);
+                        await Task.Delay(500);
+                        if (await State() != 4)
+                            throw new InvalidOperationException("Служба завершилась сразу после запуска профиля.");
                         scores.Add(await ProfileBenchmark.Measure(candidate));
                     }
                     catch (Exception ex) when (ex is InvalidOperationException or IOException)

@@ -19,27 +19,38 @@ internal static class ProfileBenchmark
     }
 
     internal sealed record Result(string? Profile, string Reason, Score[] Scores);
+    internal sealed record Sample(long? Millis, string? Error = null);
 
     internal static async Task<Score> Measure(string profile)
     {
         using var client = new HttpClient(new HttpClientHandler
         {
             UseProxy = false, AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All
-        }) { Timeout = TimeSpan.FromSeconds(4), MaxResponseContentBufferSize = 128 * 1024 };
+        }) { Timeout = TimeSpan.FromSeconds(6), MaxResponseContentBufferSize = 128 * 1024 };
 
         var youtube = new List<long>();
         var discord = new List<long>();
+        var videoErrors = new List<string>();
+        var discordErrors = new List<string>();
         for (var round = 0; round < Rounds; round++)
         {
             var pair = await Task.WhenAll(Probe(client, false), Probe(client, true));
-            if (pair[0] is long video) youtube.Add(video);
-            if (pair[1] is long gateway) discord.Add(gateway);
+            if (pair[0].Millis is long video) youtube.Add(video);
+            else videoErrors.Add(pair[0].Error!);
+            if (pair[1].Millis is long gateway) discord.Add(gateway);
+            else discordErrors.Add(pair[1].Error!);
         }
         var comparable = youtube.Count > 0 && discord.Count > 0;
+        var errors = new[] { Summary("YouTube", videoErrors), Summary("Discord", discordErrors) }
+            .OfType<string>().ToArray();
         return new Score(profile, youtube.Count, discord.Count,
             comparable ? (Median(youtube) + Median(discord)) / 2 : null,
-            comparable ? Math.Max(youtube.Max(), discord.Max()) : null);
+            comparable ? Math.Max(youtube.Max(), discord.Max()) : null,
+            errors.Length == 0 ? null : string.Join(" · ", errors));
     }
+
+    private static string? Summary(string service, List<string> errors) => errors.Count == 0 ? null :
+        $"{service}: " + string.Join(", ", errors.GroupBy(error => error).Select(group => $"{group.Key} ×{group.Count()}"));
 
     private static long Median(List<long> samples)
     {
@@ -47,7 +58,7 @@ internal static class ProfileBenchmark
         return (samples[(samples.Count - 1) / 2] + samples[samples.Count / 2]) / 2;
     }
 
-    private static async Task<long?> Probe(HttpClient client, bool discord)
+    private static async Task<Sample> Probe(HttpClient client, bool discord)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, Engine.Sites[discord ? 1 : 0].Url);
         request.Headers.ConnectionClose = true;
@@ -56,17 +67,28 @@ internal static class ProfileBenchmark
         try
         {
             using var response = await client.SendAsync(request);
-            if (!discord) return response.StatusCode == HttpStatusCode.NoContent ? watch.ElapsedMilliseconds : null;
-            if (response.StatusCode != HttpStatusCode.OK) return null;
+            if (!discord)
+                return response.StatusCode == HttpStatusCode.NoContent
+                    ? new Sample(watch.ElapsedMilliseconds) : new Sample(null, $"HTTP {(int)response.StatusCode}, ожидался 204");
+            if (response.StatusCode != HttpStatusCode.OK) return new Sample(null, $"HTTP {(int)response.StatusCode}");
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             return json.RootElement.ValueKind == JsonValueKind.Object &&
                    json.RootElement.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String &&
                    Uri.TryCreate(url.GetString(), UriKind.Absolute, out var gateway) && gateway.Scheme == "wss" &&
-                   gateway.Host.EndsWith(".discord.gg", StringComparison.OrdinalIgnoreCase) ? watch.ElapsedMilliseconds : null;
+                   gateway.Host.EndsWith(".discord.gg", StringComparison.OrdinalIgnoreCase)
+                ? new Sample(watch.ElapsedMilliseconds) : new Sample(null, "неожиданный ответ шлюза");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (TaskCanceledException) { return new Sample(null, "тайм-аут 6 с"); }
+        catch (JsonException) { return new Sample(null, "ответ шлюза не похож на JSON"); }
+        catch (HttpRequestException ex)
         {
-            return null;
+            return new Sample(null, ex.HttpRequestError switch
+            {
+                HttpRequestError.NameResolutionError => "ошибка DNS",
+                HttpRequestError.SecureConnectionError => "ошибка TLS",
+                HttpRequestError.ConnectionError => "не удалось соединиться",
+                _ => "ошибка HTTP: " + ex.HttpRequestError
+            });
         }
     }
 

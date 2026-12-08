@@ -34,7 +34,8 @@ internal static partial class Engine
             if (File.Exists(Path.Combine(dir.FullName, "service.bat")) &&
                 File.Exists(Path.Combine(dir.FullName, "bin", "winws2.exe")))
                 return dir.FullName;
-        throw new DirectoryNotFoundException("Поместите ZapretDesktop.exe в папку Zapret или в её подпапку.");
+        throw new DirectoryNotFoundException(
+            "Не найдена поставка Zapret. Распакуйте portable-архив целиком и запустите Quantum.exe из папки с service.bat и bin\\winws2.exe.");
     }
 
     internal static string[] Profiles(string root) => Directory.GetFiles(root, "general*.bat")
