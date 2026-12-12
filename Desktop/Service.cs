@@ -7,6 +7,7 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -128,7 +129,8 @@ internal static partial class Engine
         if (result.Exit != 0) throw new InvalidOperationException($"sc.exe ({result.Exit})\n{result.Output.Trim()}");
     }
 
-    internal static async Task<string> Elevated(string action, string root, string profile)
+    internal static async Task<string> Elevated(string action, string root, string profile,
+        Action<ProfileBenchmark.Update>? onProgress = null)
     {
         var channel = Guid.NewGuid().ToString("N");
         var access = new PipeSecurity();
@@ -153,13 +155,28 @@ internal static partial class Engine
             throw new InvalidOperationException("Служебная операция прервалась.");
         await connect;
         using var reader = new StreamReader(pipe);
-        var message = await reader.ReadToEndAsync(timeout.Token);
-        if (message.StartsWith("ERROR\n")) throw new InvalidOperationException(message[6..]);
-        if (message.Length == 0) throw new InvalidOperationException("Служебная операция прервалась.");
-        return message;
+        while (await reader.ReadLineAsync(timeout.Token) is { } line)
+        {
+            if (line.StartsWith("P ", StringComparison.Ordinal))
+            {
+                if (JsonSerializer.Deserialize<ProfileBenchmark.Update>(line[2..]) is { } update)
+                    onProgress?.Invoke(update);
+                continue;
+            }
+            if (line.StartsWith("R ", StringComparison.Ordinal) &&
+                JsonSerializer.Deserialize<string>(line[2..]) is { Length: > 0 } message)
+            {
+                if (message.StartsWith("ERROR\n", StringComparison.Ordinal))
+                    throw new InvalidOperationException(message[6..]);
+                return message;
+            }
+            throw new InvalidDataException("Служба вернула неизвестный ответ.");
+        }
+        throw new InvalidOperationException("Служебная операция прервалась.");
     }
 
-    internal static async Task<string> HandleService(string action, string root, string profile)
+    internal static async Task<string> HandleService(string action, string root, string profile,
+        Func<ProfileBenchmark.Update, Task> report)
     {
         try
         {
@@ -231,26 +248,33 @@ internal static partial class Engine
                     return "Активный профиль · " + Path.GetFileNameWithoutExtension(profile);
                 }
                 var scores = new List<ProfileBenchmark.Score>();
-                foreach (var candidate in Profiles(root).OrderByDescending(name => name.Equals(profile, StringComparison.OrdinalIgnoreCase)))
+                var candidates = Profiles(root).OrderByDescending(name =>
+                    name.Equals(profile, StringComparison.OrdinalIgnoreCase)).ToArray();
+                for (var index = 0; index < candidates.Length; index++)
                 {
+                    var candidate = candidates[index];
+                    var update = new ProfileBenchmark.Update(candidate, index + 1, candidates.Length);
+                    await report(update);
                     try
                     {
                         await StartProfile(candidate);
                         await Task.Delay(500);
                         if (await State() != 4)
                             throw new InvalidOperationException("Служба завершилась сразу после запуска профиля.");
-                        scores.Add(await ProfileBenchmark.Measure(candidate));
+                        scores.Add(await ProfileBenchmark.Measure(candidate, detail => report(update with { Detail = detail })));
                     }
                     catch (Exception ex) when (ex is InvalidOperationException or IOException)
                     {
-                        scores.Add(new ProfileBenchmark.Score(candidate, 0, 0, null, null, ex.Message.Split('\n')[0]));
+                        var error = ex.Message.Split('\n')[0];
+                        scores.Add(new ProfileBenchmark.Score(candidate, 0, 0, 0, null, null, error));
+                        await report(update with { Detail = "Ошибка запуска · " + error });
                     }
                 }
                 var best = ProfileBenchmark.Select(scores, profile);
                 if (best.Profile is null || state == 4 && best.Profile.Equals(profile, StringComparison.OrdinalIgnoreCase))
                     await Restore();
                 else await StartProfile(best.Profile);
-                return System.Text.Json.JsonSerializer.Serialize(best);
+                return JsonSerializer.Serialize(best);
             }
             catch
             {

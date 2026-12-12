@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.Principal;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -111,8 +112,15 @@ internal static class Program
         await using var pipe = new NamedPipeClientStream(".", "ZapretDesktop." + channel,
             PipeDirection.Out, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         await pipe.ConnectAsync(5000);
-        var report = await Engine.HandleService(action, root, profile);
-        await using var writer = new StreamWriter(pipe, leaveOpen: true);
-        await writer.WriteAsync(report);
+        await using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
+        var disconnected = false;
+        async Task Report(ProfileBenchmark.Update update)
+        {
+            if (disconnected) return;
+            try { await writer.WriteLineAsync("P " + JsonSerializer.Serialize(update)); }
+            catch (IOException) { disconnected = true; }
+        }
+        var report = await Engine.HandleService(action, root, profile, Report);
+        if (!disconnected) await writer.WriteLineAsync("R " + JsonSerializer.Serialize(report));
     }
 }

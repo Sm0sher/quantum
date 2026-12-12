@@ -126,6 +126,16 @@ internal sealed class TerminalScreen(QuantumWindow window)
         window.Present(Context(), "Выполняется операция…", acceptKeys: false);
     }
 
+    internal void BenchmarkProgress(string profile, List<string> checks)
+    {
+        Clear();
+        Heading("Автоматический подбор профиля", false);
+        Line(profile, Tone.Accent);
+        foreach (var check in checks.TakeLast(Math.Max(1, window.VisibleRows - 4)))
+            Line(check);
+        window.Present(Context(), "Идёт проверка…", acceptKeys: false);
+    }
+
     internal void Pause()
     {
         window.Present(Context(), "Enter / Esc  ·  назад");

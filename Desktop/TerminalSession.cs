@@ -166,19 +166,42 @@ internal sealed partial class TerminalSession : IDisposable
             {
                 if (choice == 1)
                 {
-                    screen.Progress("Три проверки YouTube и Discord на профиль. Подбор может занять несколько минут…");
+                    var currentChecks = new List<string>();
+                    var history = new List<string>();
+                    screen.BenchmarkProgress("Ожидание запуска службы…", currentChecks);
+                    void ShowCheck(ProfileBenchmark.Update update)
+                    {
+                        var profile = $"[{update.Index}/{update.Count}] {update.Profile}";
+                        if (update.Detail is null)
+                        {
+                            currentChecks.Clear();
+                            history.Add(profile);
+                        }
+                        else
+                        {
+                            currentChecks.Add(update.Detail);
+                            history.Add(update.Detail);
+                        }
+                        screen.BenchmarkProgress(profile, currentChecks);
+                    }
                     changingService = true;
                     try
                     {
                         var report = System.Text.Json.JsonSerializer.Deserialize<ProfileBenchmark.Result>(
-                            Result(Engine.Elevated("recommend", root, settings.Profile))) ??
+                            Result(Engine.Elevated("recommend", root, settings.Profile, ShowCheck))) ??
                             throw new InvalidDataException("Служба вернула пустой результат подбора.");
                         if (report.Profile is not null) Save(settings with { Profile = report.Profile });
                         Note(report.Profile is null ? report.Reason : $"{report.Profile} · {report.Reason}");
-                        var rows = report.Scores.Select(score =>
-                            $"{score.Profile} · YouTube {score.YouTube}/{ProfileBenchmark.Rounds} · Discord {score.Discord}/{ProfileBenchmark.Rounds}" +
-                            (score.Median is long median ? $" · медиана {median} мс" : "") +
-                            (score.Error is null ? "" : $" · {score.Error}")).ToList();
+                        var rows = new List<string> { report.Profile is null ? "Подходящий профиль не найден" : "Выбран " + report.Profile };
+                        foreach (var score in report.Scores)
+                        {
+                            rows.Add($"{score.Profile} · YouTube {score.YouTube}/{ProfileBenchmark.Rounds}" +
+                                $" · Превью {score.Thumbnails}/{ProfileBenchmark.Rounds} · Discord {score.Discord}/{ProfileBenchmark.Rounds}");
+                            if (score.Median is long median) rows.Add($"Медиана HTTPS · {median} мс");
+                            if (score.Error is { } error) rows.Add(error);
+                        }
+                        rows.Add("Подробности проверок");
+                        rows.AddRange(history);
                         ViewLines("Результаты подбора", rows);
                     }
                     finally { changingService = false; RefreshNetwork(); }
@@ -279,12 +302,13 @@ internal sealed partial class TerminalSession : IDisposable
         screen.Clear();
         screen.Heading("Доступность сервисов", false);
         screen.Progress("Выполняем HTTP-проверки…");
-        var jobs = Engine.Sites.Select(async site =>
+        var checks = new List<string>();
+        Result(ProfileBenchmark.Measure(settings.Profile, detail =>
         {
-            var result = await Engine.Probe(site.Url, null);
-            return (site.Name, $"{result.Status} · {result.Millis} мс");
-        });
-        foreach (var (name, status) in Result(Task.WhenAll(jobs))) screen.Line($"  {name,-10} {status}");
+            checks.Add(detail);
+            return Task.CompletedTask;
+        }, rounds: 1));
+        foreach (var check in checks) screen.Line(check);
         Note("Проверка сервисов завершена.");
         screen.Pause();
     }
